@@ -1,0 +1,890 @@
+/* ---------- Tokens ---------- */
+:root {
+  --ui: "Manrope", "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --ink: #17181c;
+  --soft: rgba(23, 24, 28, 0.46);
+  --page: #e9e9ec;
+  --t: 1; /* layout() raises this at widget size so small text stays readable */
+  color-scheme: light;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--page);
+}
+
+body {
+  color: var(--ink);
+  font-family: var(--ui);
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+/* Focus rings show only while someone is moving around with the Tab key (class "keys") */
+:focus {
+  outline: none;
+}
+.keys :focus {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+svg {
+  display: block;
+}
+
+/* ---------- Scene: a 1600 x 893 canvas scaled to cover the window ---------- */
+.scene {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overflow: clip;
+}
+
+.canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1600px;
+  height: 893px;
+  transform-origin: 0 0;
+}
+
+.room {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.room {
+  background: linear-gradient(
+    180deg,
+    #fbfbfa 0%,
+    #f1f1ef 90%,
+    #e3e2de 90%,
+    #dcdbd7 100%
+  );
+}
+
+/* The wall box: left, top, width and height are set by layout() */
+.wall {
+  position: absolute;
+}
+
+/* ---------- Header ---------- */
+.header {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  top: 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.person,
+.status,
+.about {
+  display: flex;
+  align-items: center;
+}
+.person {
+  gap: 11px;
+}
+.status {
+  gap: 34px;
+}
+.about {
+  gap: 11px;
+}
+
+.avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  background: #1f5c4d;
+  color: #fff;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.big {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.small {
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--soft);
+  white-space: pre;
+}
+.link {
+  display: block;
+  text-decoration: none;
+}
+.link:hover {
+  color: var(--ink);
+}
+.clock {
+  text-align: center;
+}
+.clock .big {
+  font-variant-numeric: tabular-nums;
+}
+
+.bell {
+  padding-left: 34px;
+  border-left: 1px solid rgba(23, 24, 28, 0.16);
+  height: 30px;
+  display: flex;
+  align-items: center;
+}
+
+/* ---------- View toggle ---------- */
+.toggle {
+  position: absolute;
+  top: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.toggle button {
+  width: 54px;
+  height: 24px;
+  font: 500 9px/24px var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transition:
+    background 0.3s var(--ease),
+    color 0.3s var(--ease);
+}
+
+.toggle button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+.keys .toggle button:focus {
+  outline-offset: -4px;
+  outline-color: currentColor;
+}
+
+/* ---------- Hint ---------- */
+.hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font: 400 9px/12px var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--soft);
+  transition: opacity 0.4s var(--ease);
+  pointer-events: none;
+}
+
+.is-out .hint {
+  opacity: 0;
+}
+
+/* ---------- Cover row (Wall view) ---------- */
+.row {
+  position: absolute;
+  top: 158px;
+  height: 250px;
+  overflow: hidden;
+  overflow: clip;
+  cursor: grab;
+  touch-action: none;
+  transition:
+    opacity 0.45s var(--ease),
+    transform 0.45s var(--ease),
+    visibility 0s;
+}
+
+.row.dragging,
+.row.dragging .cover {
+  cursor: grabbing;
+}
+
+.is-out .row {
+  opacity: 0;
+  transform: translateY(18px);
+  visibility: hidden;
+  transition:
+    opacity 0.45s var(--ease),
+    transform 0.45s var(--ease),
+    visibility 0s 0.45s;
+}
+
+.cover {
+  position: absolute;
+  top: 40px;
+  left: calc(50% - 60px);
+  width: 120px;
+  height: 120px;
+  border-radius: 4px;
+  box-shadow: 0 14px 26px -14px rgba(80, 58, 150, 0.55);
+  cursor: inherit;
+  /* "translate" slides the row, "scale" enlarges the cover in focus */
+  transition:
+    translate 0.7s var(--ease),
+    scale 0.6s var(--ease);
+}
+
+.cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.cover.focused {
+  scale: 1.38;
+  cursor: pointer;
+  z-index: 1;
+}
+
+.caption {
+  position: absolute;
+  top: 192px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: calc(10px * var(--t));
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+.caption b {
+  display: block;
+  font-weight: 600;
+}
+.caption span {
+  display: block;
+}
+.caption .year {
+  color: var(--soft);
+}
+
+/* ---------- Shelf ---------- */
+.shelf {
+  position: absolute;
+  top: 669px;
+  height: 0;
+}
+
+.board {
+  position: absolute;
+  top: 669px;
+  height: 7px;
+  border-radius: 1.5px;
+  background: linear-gradient(180deg, #fff, #dedcd7);
+  box-shadow:
+    0 16px 22px -8px rgba(40, 34, 60, 0.3),
+    0 1px 0 rgba(23, 24, 28, 0.14);
+}
+
+.shelf-shadow {
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: -4px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(30, 26, 50, 0.5);
+  filter: blur(4px);
+}
+
+.strip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transition: transform 0.5s var(--ease);
+}
+
+/* The button itself never moves, so the pointer cannot fall off a lifted spine */
+.spine {
+  position: absolute;
+  bottom: 0;
+  width: 25.6px;
+  transform-origin: 50% 100%;
+  transition: opacity 0.3s;
+}
+
+.spine.off {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+.keys .spine:focus {
+  outline: none;
+}
+
+.spine-body {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 0;
+  border-radius: 1.5px 1.5px 0 0;
+  overflow: hidden;
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.32),
+    inset -2.5px 0 3px -1px rgba(0, 0, 0, 0.34);
+  transform: translateY(calc(var(--lift, 0) * -1px));
+  transition:
+    transform 0.45s var(--ease),
+    filter 0.45s var(--ease);
+}
+/* Sliding along the shelf: the spine under the finger stands up, its neighbours a little, the rest stay down */
+.strip {
+  touch-action: none;
+}
+.strip.sliding .spine-body {
+  transition:
+    transform 0.16s ease-out,
+    filter 0.3s;
+}
+.strip.sliding {
+  transition: transform 0.14s linear;
+}
+.strip::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -26px;
+  width: 324px;
+  height: 170px;
+}
+
+.keys .spine:focus .spine-body {
+  transform: translateY(-12px);
+  outline: 1.5px solid var(--ink);
+}
+.keys .spine.pulled .spine-body,
+.spine.pulled .spine-body {
+  transform: translateY(-34px);
+  filter: brightness(0.8);
+}
+
+.spine-text {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  transform: rotate(180deg);
+}
+
+/* fitSpineText() condenses this line a little when title and artist are long */
+.spine-line {
+  display: inline-flex;
+  gap: 5px;
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+  transform-origin: 50% 0;
+}
+
+.spine-title {
+  font: 800 9px/25.6px var(--ui);
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.spine-artist {
+  font: 400 7px/25.6px var(--mono);
+  letter-spacing: -0.04em;
+  opacity: 0.75;
+}
+
+.glyph {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: 0.8px solid currentColor;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  opacity: 0.85;
+}
+
+.glyph::after {
+  content: "";
+  width: 1.8px;
+  height: 1.8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* ---------- Tooltip ---------- */
+.tooltip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: var(--ink);
+  color: #fff;
+  font-size: calc(10px * var(--t));
+  line-height: 1.3;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s;
+}
+
+.tooltip.show {
+  opacity: 1;
+}
+.tooltip b {
+  font-weight: 600;
+}
+.tooltip span {
+  opacity: 0.6;
+  margin-left: 6px;
+}
+
+/* ---------- The pulled record: a zero-size point at the middle of the sleeve ---------- */
+.stage {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.sleeve {
+  position: absolute;
+  left: -130px;
+  top: -130px;
+  width: 260px;
+  height: 260px;
+  border-radius: 3px;
+  box-shadow:
+    0 34px 60px -22px rgba(28, 20, 60, 0.55),
+    0 6px 16px rgba(28, 20, 60, 0.16);
+  z-index: 2;
+}
+
+.sleeve img,
+.sleeve svg,
+.thumb img,
+.thumb svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.sleeve.leaving {
+  pointer-events: none;
+  z-index: 1;
+}
+
+.disc {
+  position: absolute;
+  left: -118px;
+  top: -118px;
+  width: 236px;
+  height: 236px;
+  border-radius: 50%;
+  visibility: hidden;
+  opacity: 0;
+  box-shadow: 0 22px 40px -16px rgba(20, 14, 44, 0.55);
+  /* going back in is quick, so the disc is home before the sleeve folds */
+  transition:
+    transform 0.22s ease-in,
+    opacity 0.1s 0.14s,
+    visibility 0s 0.24s;
+}
+
+.is-landed .disc {
+  visibility: visible;
+  opacity: 1;
+  transform: translateX(128px);
+  transition:
+    transform 1.25s cubic-bezier(0.42, 0, 0.18, 1),
+    opacity 0s,
+    visibility 0s;
+}
+
+.spin {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    conic-gradient(
+      from 20deg,
+      rgba(255, 255, 255, 0) 0deg,
+      rgba(255, 255, 255, 0.46) 32deg,
+      rgba(255, 255, 255, 0) 66deg,
+      rgba(255, 255, 255, 0) 182deg,
+      rgba(255, 255, 255, 0.2) 204deg,
+      rgba(255, 255, 255, 0) 226deg,
+      rgba(255, 255, 255, 0) 360deg
+    ),
+    repeating-radial-gradient(
+      circle,
+      #0c0c0e 0 1.1px,
+      #1c1c20 1.5px 1.9px,
+      #0c0c0e 2.3px 2.6px
+    );
+  animation: spin 2.8s linear infinite paused;
+}
+
+.is-playing .spin {
+  animation-play-state: running;
+}
+
+.label {
+  position: absolute;
+  inset: 78px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 3px #0b0b0d,
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    inset 0 0 0 14px rgba(0, 0, 0, 0.07);
+}
+
+.label::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 3px);
+  border-radius: 50%;
+  background: #f3f1fa;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* The arm hangs down from its pivot. Resting: -8deg. Playing: +27deg, over the grooves. */
+.arm {
+  position: absolute;
+  left: 273px; /* disc centre (128) + 145 */
+  top: -72px;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  transform: rotate(-8deg);
+  transition:
+    opacity 0.2s,
+    transform 0.9s var(--ease);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.is-landed .arm {
+  opacity: 1;
+  transition:
+    opacity 0.5s 0.95s,
+    transform 0.9s var(--ease);
+}
+.is-playing .arm {
+  transform: rotate(27deg);
+}
+
+.pivot {
+  position: absolute;
+  left: -11px;
+  top: -11px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 5px 10px -2px rgba(20, 14, 44, 0.4);
+}
+.pivot::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+}
+.rod {
+  position: absolute;
+  left: -1.25px;
+  top: 0;
+  width: 2.5px;
+  height: 112px;
+  background: var(--ink);
+}
+.head {
+  position: absolute;
+  left: -4px;
+  top: 108px;
+  width: 8px;
+  height: 18px;
+  border-radius: 1.5px;
+  background: var(--ink);
+  transform: rotate(18deg);
+  transform-origin: 50% 2px;
+}
+
+/* A hairline of light keeps the ink arm readable over the black vinyl; it vanishes on the white wall */
+.rod,
+.head {
+  box-shadow: 0 0 0 0.7px rgba(255, 255, 255, 0.5);
+}
+
+/* ---------- Title block ---------- */
+.info {
+  position: absolute;
+  left: 28px;
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+  pointer-events: none;
+}
+
+.is-landed .info {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.6s 0.1s var(--ease),
+    transform 0.6s 0.1s var(--ease);
+}
+
+.info p {
+  font: 400 calc(9px * var(--t))/1.35 var(--mono);
+  letter-spacing: 0.04em;
+}
+.info .artist {
+  text-transform: uppercase;
+}
+.info .meta {
+  color: var(--soft);
+  white-space: nowrap;
+}
+.info h1 {
+  margin: 7px 0 9px -0.04em;
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+/* ---------- Player card ---------- */
+.player {
+  position: absolute;
+  right: 28px;
+  width: 236px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid rgba(23, 24, 28, 0.1);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.55);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 16px 30px -16px rgba(40, 28, 90, 0.35);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(14px);
+  transition:
+    opacity 0.2s,
+    transform 0.2s,
+    visibility 0s 0.2s;
+}
+
+.is-landed .player {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 0.6s 0.2s var(--ease),
+    transform 0.6s 0.2s var(--ease),
+    visibility 0s;
+}
+
+.thumb {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.now {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 10px;
+  line-height: 15px;
+}
+.now div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.now .line {
+  font-weight: 500;
+}
+.now .track {
+  color: var(--soft);
+}
+
+.eq {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 12px;
+}
+.eq i {
+  width: 2px;
+  height: 12px;
+  background: var(--ink);
+  transform: scaleY(0.22);
+  transform-origin: 50% 100%;
+  transition: transform 0.3s;
+}
+.is-playing .eq i {
+  animation: bounce 0.9s ease-in-out infinite alternate;
+}
+.is-playing .eq i:nth-child(1) {
+  animation-duration: 0.52s;
+}
+.is-playing .eq i:nth-child(2) {
+  animation-duration: 0.38s;
+  animation-delay: -0.2s;
+}
+.is-playing .eq i:nth-child(3) {
+  animation-duration: 0.61s;
+  animation-delay: -0.35s;
+}
+.is-playing .eq i:nth-child(4) {
+  animation-duration: 0.45s;
+  animation-delay: -0.1s;
+}
+@keyframes bounce {
+  from {
+    transform: scaleY(0.2);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.buttons {
+  flex: none;
+  display: flex;
+}
+.buttons button {
+  width: 19px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+}
+.buttons button:hover {
+  background: rgba(23, 24, 28, 0.07);
+}
+.keys .buttons button:focus {
+  outline-offset: -1px;
+}
+.icon-pause,
+.is-playing .icon-play {
+  display: none;
+}
+.is-playing .icon-pause {
+  display: block;
+}
+
+/* ---------- Narrow wall (less than 700 canvas px visible) ---------- */
+.compact .about,
+.compact .bell {
+  display: none;
+}
+.compact .player {
+  width: auto;
+  padding: 4px;
+}
+.compact .thumb,
+.compact .now,
+.compact .eq {
+  display: none;
+}
+.compact .buttons button {
+  width: 34px;
+  height: 36px;
+}
+
+/* ---------- Widget size: header and hint step aside, controls grow ---------- */
+.snug .about {
+  display: none;
+}
+.widget .header,
+.widget .hint {
+  display: none;
+}
+.widget .toggle {
+  top: 0;
+  transform: translateX(-50%) scale(var(--t));
+  transform-origin: 50% 0;
+}
+.widget .player {
+  transform-origin: 100% 100%;
+  scale: var(--t);
+}
+.widget .caption {
+  top: 190px;
+}
+
+/* ---------- Reduced motion: every transition is instant ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+  .spin,
+  .eq i {
+    animation: none !important;
+  }
+}
+
+/* The front layer lets clicks through to the record; only the player catches them */
+#wallFront {
+  pointer-events: none;
+}
+#player {
+  pointer-events: auto;
+}
